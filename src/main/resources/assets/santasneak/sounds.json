@@ -1,0 +1,65 @@
+{
+  "sleigh_bell": {
+    "sounds": [
+      {
+        "name": "minecraft:block.bell.use",
+        "volume": 0.9,
+        "pitch": 1.35
+      }
+    ]
+  },
+  "chimney_whoosh": {
+    "sounds": [
+      {
+        "name": "minecraft:item.elytra.flying",
+        "volume": 0.6,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "gift_placed": {
+    "sounds": [
+      {
+        "name": "minecraft:block.note_block.chime",
+        "volume": 0.9,
+        "pitch": 1.25
+      }
+    ]
+  },
+  "caught_alarm": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.villager.no",
+        "volume": 1.0,
+        "pitch": 0.9
+      }
+    ]
+  },
+  "excuse_believed": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.levelup",
+        "volume": 0.85,
+        "pitch": 1.2
+      }
+    ]
+  },
+  "excuse_skeptical": {
+    "sounds": [
+      {
+        "name": "minecraft:block.note_block.bass",
+        "volume": 0.9,
+        "pitch": 0.85
+      }
+    ]
+  },
+  "excuse_rejected": {
+    "sounds": [
+      {
+        "name": "minecraft:entity.iron_golem.repair",
+        "volume": 1.0,
+        "pitch": 0.7
+      }
+    ]
+  }
+}

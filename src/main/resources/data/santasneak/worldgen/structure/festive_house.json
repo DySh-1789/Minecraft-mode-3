@@ -1,0 +1,7 @@
+{
+  "type": "santasneak:festive_house",
+  "biomes": "#santasneak:has_structure/festive_house",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "beard_thin"
+}

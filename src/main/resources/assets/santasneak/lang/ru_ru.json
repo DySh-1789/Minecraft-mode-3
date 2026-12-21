@@ -1,0 +1,16 @@
+{
+  "itemGroup.santasneak.main": "Тайный Санта",
+  "block.santasneak.gift_box_red": "Красный подарок",
+  "block.santasneak.gift_box_green": "Зелёный подарок",
+  "block.santasneak.gift_box_gold": "Золотой подарок",
+  "block.santasneak.christmas_tree": "Новогодняя ёлка",
+  "block.santasneak.chimney": "Дымоход Санты",
+  "block.santasneak.milk_and_cookies": "Молоко и печенье",
+  "item.santasneak.santa_hat": "Колпак Санты",
+  "item.santasneak.santa_coat": "Шуба Санты",
+  "item.santasneak.santa_pants": "Штаны Санты",
+  "item.santasneak.santa_boots": "Сапоги Санты",
+  "item.santasneak.santa_sack": "Мешок с подарками",
+  "item.santasneak.santa_bell": "Золотой колокольчик",
+  "item.santasneak.delivery_list": "Список доставок"
+}

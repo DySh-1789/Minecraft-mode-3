@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "santasneak",
+  "version": "${version}",
+  "name": "Santa Sneak (Тайный Санта)",
+  "description": "Новогодний стелс-мод: играйте за Санту, проникайте в дома с дымоходами, кладите подарки под ёлку и оправдывайтесь через чат или Simple Voice Chat (Local / Gemini / Grok), если вас поймают!",
+  "authors": [
+    "DySh-1789"
+  ],
+  "contact": {
+    "sources": "https://github.com/DySh-1789/Minecraft-mode-3"
+  },
+  "license": "MIT",
+  "icon": "assets/santasneak/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.santasneak.SantaSneakMod"
+    ],
+    "client": [
+      "com.santasneak.client.SantaSneakClient"
+    ],
+    "voicechat": [
+      "com.santasneak.compat.voicechat.SantaVoicechatPlugin"
+    ]
+  },
+  "mixins": [
+    "santasneak.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.11",
+    "minecraft": "~1.20.4",
+    "java": ">=17",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "voicechat": ">=1.20.4-2.5.0"
+  }
+}
