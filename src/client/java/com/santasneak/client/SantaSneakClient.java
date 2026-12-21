@@ -1,5 +1,6 @@
 package com.santasneak.client;
 
+import com.santasneak.client.gui.ApiConfigScreen;
 import com.santasneak.client.hud.InterrogationHudOverlay;
 import com.santasneak.client.hud.StealthHudOverlay;
 import com.santasneak.config.ModConfig;
@@ -8,21 +9,58 @@ import com.santasneak.registry.ModBlocks;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
 public class SantaSneakClient implements ClientModInitializer {
+    private static boolean startupPopupShown = false;
+    private static KeyBinding openConfigKey;
+
     @Override
     public void onInitializeClient() {
         BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.CHRISTMAS_TREE, RenderLayer.getCutout());
         BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.CHIMNEY, RenderLayer.getCutout());
         BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.MILK_AND_COOKIES, RenderLayer.getCutout());
 
+        openConfigKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.santasneak.open_config",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_O,
+                "category.santasneak.main"
+        ));
+
         HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
             StealthHudOverlay.render(drawContext, tickDelta);
             InterrogationHudOverlay.render(drawContext, tickDelta);
+        });
+
+        // Add "Santa API" button on TitleScreen and open ApiConfigScreen automatically on first launch
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (screen instanceof TitleScreen) {
+                Screens.getButtons(screen).add(
+                        ButtonWidget.builder(Text.literal("🎄 Santa API"),
+                                        btn -> client.setScreen(new ApiConfigScreen(screen, false)))
+                                .dimensions(8, 8, 82, 20)
+                                .build()
+                );
+
+                if (!startupPopupShown && ModConfig.get().showApiSetupOnLaunch) {
+                    startupPopupShown = true;
+                    client.execute(() -> client.setScreen(new ApiConfigScreen(screen, true)));
+                }
+            }
         });
 
         ClientPlayNetworking.registerGlobalReceiver(ModPackets.STEALTH_HUD_S2C, (client, handler, buf, sender) -> {
@@ -99,8 +137,17 @@ public class SantaSneakClient implements ClientModInitializer {
             });
         });
 
-        // Subtle client-side snowfall during active Santa shifts
+        ClientPlayNetworking.registerGlobalReceiver(ModPackets.OPEN_CONFIG_S2C, (client, handler, buf, sender) ->
+                client.execute(() -> client.setScreen(new ApiConfigScreen(client.currentScreen, false))));
+
+        // Keybind + subtle client-side snowfall during active Santa shifts
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (openConfigKey.wasPressed()) {
+                if (client.currentScreen == null) {
+                    client.setScreen(new ApiConfigScreen(null, false));
+                }
+            }
+
             if (!ClientHudState.shiftActive || !ModConfig.get().showSnowParticles) {
                 return;
             }
@@ -117,8 +164,7 @@ public class SantaSneakClient implements ClientModInitializer {
             }
         });
 
-        // Reset stale HUD/interrogation overlay when leaving a world or switching servers
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
+        ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> client.execute(ClientHudState::resetAll));
     }
 }

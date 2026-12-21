@@ -25,12 +25,19 @@
 ## Установка
 
 1. Установите **Minecraft 1.20.4**, **Fabric Loader** (`>=0.15.11`) и **Fabric API**.
-2. Положите файл `santasneak-1.0.1.jar` из ветки `release-jar` или раздела **Releases** в папку `.minecraft/mods/`.
+2. Положите файл `santasneak-1.0.2.jar` из ветки `release-jar` или раздела **Releases** в папку `.minecraft/mods/`.
 3. *(Опционально)* Установите **Simple Voice Chat** для голосовых оправданий.
 
 ## Настройка Gemini API / Grok API
 
-После первого запуска откройте `config/santasneak.json` (или задайте переменные окружения `GEMINI_API_KEY` / `XAI_API_KEY`):
+При **первом запуске** игры автоматически откроется меню **«Santa Sneak — Настройка API»** с полями для ключей **Gemini**, **Grok (xAI)** и **Whisper**, выбором моделей и переключателем режимов (`LOCAL / GEMINI / GROK / AUTO`).
+
+Открыть меню повторно можно в любой момент:
+- кнопкой **`🎄 Santa API`** в левом верхнем углу главного меню Minecraft;
+- клавишей **`O`** в игре (переназначается в Управлении);
+- командой **`/santa config`**.
+
+Ключи сохраняются локально в `config/santasneak.json` (не отправляются на мультиплеер-серверы). Также поддерживаются переменные окружения `GEMINI_API_KEY`, `XAI_API_KEY` и `OPENAI_API_KEY`.
 
 ```json
 {
@@ -39,7 +46,8 @@
   "geminiModel": "gemini-2.5-flash",
   "grokApiKey": "",
   "grokModel": "grok-3-mini",
-  "voiceSttMode": "AUTO"
+  "voiceSttMode": "AUTO",
+  "showApiSetupOnLaunch": false
 }
 ```
 
@@ -49,6 +57,7 @@
 - `/santa stop` — завершить смену и показать итоги / ранг (`S`/`A`/`B`/`C`)
 - `/santa status` — показать список домов и активный движок оценки
 - `/santa kit` — выдать стартовый комплект Санты
+- `/santa config` — открыть меню настройки API
 - `/santa spawn_house` *(OP)* — построить новогодний дом с дымоходом
 - `/santa ai <local|gemini|grok|auto>` *(OP)* — переключить оценщик оправданий
 - `/santa debug_catch` *(OP)* — мгновенно запустить допрос у ближайшего жителя
@@ -60,4 +69,4 @@
 ./gradlew test build
 ```
 
-Готовый файл мода появится в `build/libs/santasneak-1.0.1.jar`.
+Готовый файл мода появится в `build/libs/santasneak-1.0.2.jar`.

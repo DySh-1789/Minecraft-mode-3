@@ -98,6 +98,12 @@ public final class SantaCommand {
                                     + InterrogationManager.getActiveEvaluatorLabel()), true);
                             return 1;
                         }))
+                .then(CommandManager.literal("config")
+                        .executes(ctx -> {
+                            ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
+                            com.santasneak.network.ModPackets.sendOpenConfig(player);
+                            return 1;
+                        }))
                 .then(CommandManager.literal("debug_catch")
                         .requires(src -> src.hasPermissionLevel(2))
                         .executes(ctx -> {

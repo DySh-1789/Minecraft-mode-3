@@ -12,5 +12,7 @@
   "item.santasneak.santa_boots": "Сапоги Санты",
   "item.santasneak.santa_sack": "Мешок с подарками",
   "item.santasneak.santa_bell": "Золотой колокольчик",
-  "item.santasneak.delivery_list": "Список доставок"
+  "item.santasneak.delivery_list": "Список доставок",
+  "category.santasneak.main": "Тайный Санта",
+  "key.santasneak.open_config": "Открыть настройки API"
 }

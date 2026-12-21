@@ -12,5 +12,7 @@
   "item.santasneak.santa_boots": "Santa Boots",
   "item.santasneak.santa_sack": "Santa's Sack",
   "item.santasneak.santa_bell": "Golden Sleigh Bell",
-  "item.santasneak.delivery_list": "Delivery List"
+  "item.santasneak.delivery_list": "Delivery List",
+  "category.santasneak.main": "Santa Sneak",
+  "key.santasneak.open_config": "Open API Setup"
 }

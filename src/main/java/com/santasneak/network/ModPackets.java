@@ -14,8 +14,13 @@ public final class ModPackets {
     public static final Identifier INTERROGATION_START_S2C = new Identifier(SantaSneakMod.MOD_ID, "interrogation_start");
     public static final Identifier INTERROGATION_UPDATE_S2C = new Identifier(SantaSneakMod.MOD_ID, "interrogation_update");
     public static final Identifier INTERROGATION_END_S2C = new Identifier(SantaSneakMod.MOD_ID, "interrogation_end");
+    public static final Identifier OPEN_CONFIG_S2C = new Identifier(SantaSneakMod.MOD_ID, "open_config");
 
     public static final Identifier SUBMIT_EXCUSE_C2S = new Identifier(SantaSneakMod.MOD_ID, "submit_excuse");
+
+    public static void sendOpenConfig(ServerPlayerEntity player) {
+        ServerPlayNetworking.send(player, OPEN_CONFIG_S2C, PacketByteBufs.empty());
+    }
 
     public static void registerServerReceivers() {
         ServerPlayNetworking.registerGlobalReceiver(SUBMIT_EXCUSE_C2S, (server, player, handler, buf, responseSender) -> {

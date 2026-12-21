@@ -65,6 +65,7 @@ public class ModConfig {
     public double ejectPushStrength = 1.15;
     public boolean showSnowParticles = true;
     public boolean interceptChatOnlyForCaughtPlayer = true;
+    public boolean showApiSetupOnLaunch = true;
 
     private static ModConfig instance = new ModConfig();
 
