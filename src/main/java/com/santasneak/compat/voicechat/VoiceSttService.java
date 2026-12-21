@@ -36,15 +36,25 @@ public final class VoiceSttService {
             return Optional.empty();
         }
 
-        try {
-            if (mode == ModConfig.VoiceSttMode.GEMINI || (mode == ModConfig.VoiceSttMode.AUTO && !cfg.resolveGeminiApiKey().isBlank())) {
+        boolean tryGemini = mode == ModConfig.VoiceSttMode.GEMINI
+                || (mode == ModConfig.VoiceSttMode.AUTO && !cfg.resolveGeminiApiKey().isBlank());
+        boolean tryWhisper = mode == ModConfig.VoiceSttMode.WHISPER_API
+                || (mode == ModConfig.VoiceSttMode.AUTO && !cfg.resolveWhisperApiKey().isBlank());
+
+        if (tryGemini) {
+            try {
                 return transcribeWithGemini(wavBytes, cfg);
+            } catch (Exception e) {
+                SantaSneakMod.LOGGER.warn("Gemini STT failed ({}){}", e.getMessage(),
+                        tryWhisper ? ", falling back to Whisper API" : "");
             }
-            if (mode == ModConfig.VoiceSttMode.WHISPER_API || (mode == ModConfig.VoiceSttMode.AUTO && !cfg.resolveWhisperApiKey().isBlank())) {
+        }
+        if (tryWhisper) {
+            try {
                 return transcribeWithWhisper(wavBytes, cfg);
+            } catch (Exception e) {
+                SantaSneakMod.LOGGER.warn("Whisper STT transcription failed: {}", e.getMessage());
             }
-        } catch (Exception e) {
-            SantaSneakMod.LOGGER.warn("Voice STT transcription failed: {}", e.getMessage());
         }
         return Optional.empty();
     }

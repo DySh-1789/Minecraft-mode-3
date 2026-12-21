@@ -39,6 +39,6 @@ public class FestiveHousePiece extends StructurePiece {
     @Override
     public void generate(StructureWorldAccess world, StructureAccessor structureAccessor, ChunkGenerator chunkGenerator,
                          Random random, BlockBox chunkBox, ChunkPos chunkPos, BlockPos pivot) {
-        FestiveHouseBuilder.build(world, origin, random, true);
+        FestiveHouseBuilder.build(world, origin, random, true, chunkBox);
     }
 }

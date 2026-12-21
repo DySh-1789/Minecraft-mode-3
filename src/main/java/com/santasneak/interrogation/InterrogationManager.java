@@ -169,9 +169,22 @@ public final class InterrogationManager {
         }
     }
 
+    public static boolean isEvaluating(UUID playerId) {
+        InterrogationSession session = ACTIVE_SESSIONS.get(playerId);
+        return session != null && session.isEvaluating();
+    }
+
     public static void submitExcuse(ServerPlayerEntity player, String rawText, ExcuseSource source) {
         InterrogationSession session = ACTIVE_SESSIONS.get(player.getUuid());
-        if (session == null || session.isEvaluating()) {
+        if (session == null) {
+            return;
+        }
+        ModConfig cfg = ModConfig.get();
+        boolean ru = cfg.isRussian();
+        if (session.isEvaluating()) {
+            player.sendMessage(Text.literal(ru
+                    ? "§e[Тайный Санта] Подождите, хозяин ещё обдумывает ваш ответ..."
+                    : "§e[Santa Sneak] Hold on, the homeowner is still thinking..."), true);
             return;
         }
         String text = rawText == null ? "" : rawText.trim();
@@ -182,22 +195,23 @@ public final class InterrogationManager {
             return;
         }
 
-        ModConfig cfg = ModConfig.get();
-        boolean ru = cfg.isRussian();
+        ServerWorld world = player.getServerWorld();
+        Entity ent = world.getEntity(session.getVillagerId());
+        if (!(ent instanceof VillagerEntity villager) || !villager.isAlive()) {
+            cancelSession(player.getUuid());
+            player.removeStatusEffect(StatusEffects.SLOWNESS);
+            ModPackets.sendInterrogationEnd(player, "BELIEVED", 100, "", "system");
+            return;
+        }
+
         session.setEvaluating(true);
 
         // Echo player's excuse privately (so global chat stays clean in multiplayer!)
         String sourceTag = source == ExcuseSource.VOICE ? "🎙" : "💬";
-        player.sendMessage(Text.literal("§b" + sourceTag + " [Вы]: §f" + text), false);
+        String youLabel = ru ? "[Вы]" : "[You]";
+        player.sendMessage(Text.literal("§b" + sourceTag + " " + youLabel + ": §f" + text), false);
         ModPackets.sendInterrogationUpdate(player, session.getRemainingTicks() / 20.0f,
                 ru ? "Хозяин оценивает ваше оправдание..." : "Evaluating your excuse...", false);
-
-        ServerWorld world = player.getServerWorld();
-        Entity ent = world.getEntity(session.getVillagerId());
-        if (!(ent instanceof VillagerEntity villager)) {
-            cancelSession(player.getUuid());
-            return;
-        }
 
         Deque<String> history = EXCUSE_HISTORY.computeIfAbsent(player.getUuid(), k -> new ArrayDeque<>());
         List<String> prevList = new ArrayList<>(history);
@@ -221,10 +235,19 @@ public final class InterrogationManager {
 
         String submittedText = text;
         MinecraftServer server = player.getServer();
+        UUID playerId = player.getUuid();
         ASYNC_POOL.submit(() -> {
-            ExcuseResult result = EVALUATOR.evaluate(submittedText, ctx);
+            ExcuseResult result;
+            try {
+                result = EVALUATOR.evaluate(submittedText, ctx);
+            } catch (Throwable t) {
+                result = new LocalExcuseEvaluator().evaluate(submittedText, ctx);
+            }
+            ExcuseResult finalResult = result;
             if (server != null) {
-                server.execute(() -> handleResult(server, player.getUuid(), submittedText, result));
+                server.execute(() -> handleResult(server, playerId, submittedText, finalResult));
+            } else {
+                session.setEvaluating(false);
             }
         });
     }
@@ -318,6 +341,10 @@ public final class InterrogationManager {
 
     public static void cancelSession(UUID playerId) {
         ACTIVE_SESSIONS.remove(playerId);
+    }
+
+    public static void clearHistory(UUID playerId) {
+        EXCUSE_HISTORY.remove(playerId);
     }
 
     public static String getActiveEvaluatorLabel() {

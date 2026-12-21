@@ -56,6 +56,7 @@ public final class SantaCommand {
                             return 1;
                         }))
                 .then(CommandManager.literal("spawn_house")
+                        .requires(src -> src.hasPermissionLevel(2))
                         .executes(ctx -> {
                             ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
                             ServerWorld world = player.getServerWorld();
@@ -66,6 +67,7 @@ public final class SantaCommand {
                             return 1;
                         }))
                 .then(CommandManager.literal("ai")
+                        .requires(src -> src.hasPermissionLevel(2))
                         .then(CommandManager.argument("mode", StringArgumentType.word())
                                 .suggests((ctx, builder) -> {
                                     builder.suggest("local");
@@ -97,6 +99,7 @@ public final class SantaCommand {
                             return 1;
                         }))
                 .then(CommandManager.literal("debug_catch")
+                        .requires(src -> src.hasPermissionLevel(2))
                         .executes(ctx -> {
                             ServerPlayerEntity player = ctx.getSource().getPlayerOrThrow();
                             ServerWorld world = player.getServerWorld();

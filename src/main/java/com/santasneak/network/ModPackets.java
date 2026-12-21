@@ -20,9 +20,10 @@ public final class ModPackets {
     public static void registerServerReceivers() {
         ServerPlayNetworking.registerGlobalReceiver(SUBMIT_EXCUSE_C2S, (server, player, handler, buf, responseSender) -> {
             String text = buf.readString(320);
-            String sourceName = buf.readString(32);
-            ExcuseSource source = "VOICE".equalsIgnoreCase(sourceName) ? ExcuseSource.VOICE : ExcuseSource.CHAT;
-            server.execute(() -> InterrogationManager.submitExcuse(player, text, source));
+            if (buf.readableBytes() > 0) {
+                buf.readString(32); // consume legacy source field without trusting client-spoofed VOICE
+            }
+            server.execute(() -> InterrogationManager.submitExcuse(player, text, ExcuseSource.CHAT));
         });
     }
 

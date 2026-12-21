@@ -46,7 +46,8 @@ public final class ShiftManager {
             return;
         }
 
-        if (cfg.forceNightOnShiftStart && world.isDay()) {
+        if (cfg.forceNightOnShiftStart && world.isDay()
+                && (player.getServer() == null || player.getServer().getCurrentPlayerCount() <= 1)) {
             world.setTimeOfDay(15000L);
         }
 
@@ -137,13 +138,14 @@ public final class ShiftManager {
                 ? "§6=== Список доставок (" + state.getDeliveredCount() + "/" + state.getTotalTargets() + ") | Очки: " + state.getScore() + " ==="
                 : "§6=== Delivery List (" + state.getDeliveredCount() + "/" + state.getTotalTargets() + ") | Score: " + state.getScore() + " ==="), false);
         int idx = 1;
+        String unit = ru ? "м" : "m";
         for (HouseTarget target : state.getTargets()) {
             BlockPos p = target.getTreePos();
             int dist = (int) Math.sqrt(player.getBlockPos().getSquaredDistance(p));
             String badge = target.isDelivered()
                     ? (ru ? "§a✔ Доставлено" : "§a✔ Delivered")
                     : (target.isAlerted() ? (ru ? "§c⚠ Тревога" : "§c⚠ Alerted") : (ru ? "§e⏳ Ожидает" : "§e⏳ Pending"));
-            player.sendMessage(Text.literal("§7#" + idx++ + " §f[" + p.getX() + ", " + p.getY() + ", " + p.getZ() + "] §7(" + dist + "м) " + badge), false);
+            player.sendMessage(Text.literal("§7#" + idx++ + " §f[" + p.getX() + ", " + p.getY() + ", " + p.getZ() + "] §7(" + dist + unit + ") " + badge), false);
         }
     }
 
@@ -176,19 +178,26 @@ public final class ShiftManager {
         if (!hasSack) {
             ItemStack sack = new ItemStack(ModItems.SANTA_SACK);
             SantaSackItem.setGifts(sack, giftsCount);
-            player.getInventory().insertStack(sack);
+            giveOrDrop(player, sack);
         }
         if (!hasList) {
-            player.getInventory().insertStack(new ItemStack(ModItems.DELIVERY_LIST));
+            giveOrDrop(player, new ItemStack(ModItems.DELIVERY_LIST));
         }
         if (!hasBell) {
-            player.getInventory().insertStack(new ItemStack(ModItems.SANTA_BELL));
+            giveOrDrop(player, new ItemStack(ModItems.SANTA_BELL));
+        }
+    }
+
+    private static void giveOrDrop(ServerPlayerEntity player, ItemStack stack) {
+        if (!player.getInventory().insertStack(stack)) {
+            player.dropItem(stack, false);
         }
     }
 
     public static void onPlayerDisconnect(UUID playerId) {
         ACTIVE_SHIFTS.remove(playerId);
         InterrogationManager.cancelSession(playerId);
+        InterrogationManager.clearHistory(playerId);
         StealthManager.clearPlayer(playerId);
         NoiseManager.clear(playerId);
     }

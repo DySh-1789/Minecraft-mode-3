@@ -13,12 +13,11 @@ import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import de.maxhenkel.voicechat.api.events.PlayerConnectedEvent;
 import de.maxhenkel.voicechat.api.events.PlayerDisconnectedEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStartedEvent;
+import de.maxhenkel.voicechat.api.events.VoicechatServerStoppedEvent;
 import de.maxhenkel.voicechat.api.opus.OpusDecoder;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,13 +27,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Optional Simple Voice Chat integration entrypoint.
- * Captures Opus voice frames when a player is caught in an interrogation,
- * decodes them to 16kHz WAV with silence detection, transcribes via VoiceSttService
- * (Gemini multimodal audio or Whisper API), and submits the spoken excuse automatically!
+ * Preserves natural pauses inside spoken utterances (VAD keeps trailing/mid-word silence once speech starts),
+ * synchronizes OpusDecoder access per player, avoids drain/remove races, and cleans up cleanly on server stop.
  */
 public class SantaVoicechatPlugin implements VoicechatPlugin {
     private static final class VoiceBuffer {
@@ -42,19 +41,35 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
         int totalSamples = 0;
         long lastVoiceMs = 0L;
         long startedMs = 0L;
+        boolean speechStarted = false;
         ServerPlayerEntity lastPlayer;
 
-        synchronized void append(short[] pcm16k, ServerPlayerEntity player, long now) {
-            if (chunks.isEmpty()) {
-                startedMs = now;
+        synchronized void appendFrame(short[] pcm16k, boolean voiced, ServerPlayerEntity player, long now) {
+            if (voiced) {
+                if (!speechStarted) {
+                    speechStarted = true;
+                    startedMs = now;
+                }
+                lastVoiceMs = now;
+                lastPlayer = player;
+                chunks.add(pcm16k);
+                totalSamples += pcm16k.length;
+            } else if (speechStarted) {
+                // Keep natural inter-word pauses and soft consonants until silence timeout flushes
+                chunks.add(pcm16k);
+                totalSamples += pcm16k.length;
             }
-            chunks.add(pcm16k);
-            totalSamples += pcm16k.length;
-            lastVoiceMs = now;
-            lastPlayer = player;
         }
 
-        synchronized short[] drain() {
+        synchronized short[] drainIfReady(long now, int silenceMs, int maxMs) {
+            if (!speechStarted || totalSamples == 0) {
+                return null;
+            }
+            boolean silenceElapsed = (now - lastVoiceMs) >= silenceMs;
+            boolean maxReached = (now - startedMs) >= maxMs;
+            if (!silenceElapsed && !maxReached) {
+                return null;
+            }
             short[] out = new short[totalSamples];
             int offset = 0;
             for (short[] c : chunks) {
@@ -63,6 +78,7 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
             }
             chunks.clear();
             totalSamples = 0;
+            speechStarted = false;
             return out;
         }
     }
@@ -70,17 +86,10 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
     private final Map<UUID, OpusDecoder> decoders = new ConcurrentHashMap<>();
     private final Map<UUID, VoiceBuffer> buffers = new ConcurrentHashMap<>();
     private volatile VoicechatServerApi serverApi;
+    private volatile ScheduledFuture<?> flushTask;
 
-    private final ExecutorService sttExecutor = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "santasneak-voice-stt");
-        t.setDaemon(true);
-        return t;
-    });
-    private final ScheduledExecutorService flusher = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "santasneak-voice-flush");
-        t.setDaemon(true);
-        return t;
-    });
+    private ExecutorService sttExecutor;
+    private ScheduledExecutorService flusher;
 
     @Override
     public String getPluginId() {
@@ -96,14 +105,54 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
     @Override
     public void registerEvents(EventRegistration registration) {
         registration.registerEvent(VoicechatServerStartedEvent.class, this::onServerStarted);
+        registration.registerEvent(VoicechatServerStoppedEvent.class, this::onServerStopped);
         registration.registerEvent(PlayerConnectedEvent.class, this::onPlayerConnected);
         registration.registerEvent(PlayerDisconnectedEvent.class, this::onPlayerDisconnected);
         registration.registerEvent(MicrophonePacketEvent.class, this::onMicrophonePacket);
     }
 
-    private void onServerStarted(VoicechatServerStartedEvent event) {
+    private synchronized void onServerStarted(VoicechatServerStartedEvent event) {
+        shutdownExecutors();
         this.serverApi = event.getVoicechat();
-        flusher.scheduleAtFixedRate(this::flushReadyBuffers, 200, 200, TimeUnit.MILLISECONDS);
+        this.sttExecutor = Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "santasneak-voice-stt");
+            t.setDaemon(true);
+            return t;
+        });
+        this.flusher = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "santasneak-voice-flush");
+            t.setDaemon(true);
+            return t;
+        });
+        this.flushTask = flusher.scheduleAtFixedRate(this::flushReadyBuffers, 200, 200, TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void onServerStopped(VoicechatServerStoppedEvent event) {
+        this.serverApi = null;
+        shutdownExecutors();
+        buffers.clear();
+        for (OpusDecoder dec : decoders.values()) {
+            try {
+                dec.close();
+            } catch (Exception ignored) {
+            }
+        }
+        decoders.clear();
+    }
+
+    private void shutdownExecutors() {
+        if (flushTask != null) {
+            flushTask.cancel(false);
+            flushTask = null;
+        }
+        if (flusher != null) {
+            flusher.shutdownNow();
+            flusher = null;
+        }
+        if (sttExecutor != null) {
+            sttExecutor.shutdownNow();
+            sttExecutor = null;
+        }
     }
 
     private void onPlayerConnected(PlayerConnectedEvent event) {
@@ -119,13 +168,16 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
         buffers.remove(uuid);
         OpusDecoder dec = decoders.remove(uuid);
         if (dec != null) {
-            dec.close();
+            synchronized (dec) {
+                dec.close();
+            }
         }
     }
 
     private void onMicrophonePacket(MicrophonePacketEvent event) {
         VoicechatConnection sender = event.getSenderConnection();
-        if (sender == null || sender.getPlayer() == null || serverApi == null) {
+        VoicechatServerApi api = this.serverApi;
+        if (sender == null || sender.getPlayer() == null || api == null) {
             return;
         }
         UUID uuid = sender.getPlayer().getUuid();
@@ -149,24 +201,35 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
             return;
         }
 
-        OpusDecoder decoder = decoders.computeIfAbsent(uuid, k -> serverApi.createDecoder());
-        short[] pcm48k = decoder.decode(opusData);
+        OpusDecoder decoder = decoders.computeIfAbsent(uuid, k -> api.createDecoder());
+        short[] pcm48k;
+        synchronized (decoder) {
+            if (decoder.isClosed()) {
+                return;
+            }
+            pcm48k = decoder.decode(opusData);
+        }
         if (pcm48k == null || pcm48k.length == 0) {
             return;
         }
 
         short[] pcm16k = AudioWavEncoder.downsample48kTo16k(pcm48k);
         double rms = AudioWavEncoder.computeRms(pcm16k);
+        boolean voiced = rms >= ModConfig.get().voiceMinRms;
         long now = System.currentTimeMillis();
 
-        if (rms >= ModConfig.get().voiceMinRms) {
+        if (voiced) {
             VoicechatBridge.markSpeaking(uuid, 650);
-            VoiceBuffer buf = buffers.computeIfAbsent(uuid, k -> new VoiceBuffer());
-            buf.append(pcm16k, player, now);
         }
+        VoiceBuffer buf = buffers.computeIfAbsent(uuid, k -> new VoiceBuffer());
+        buf.appendFrame(pcm16k, voiced, player, now);
     }
 
     private void flushReadyBuffers() {
+        ExecutorService exec = this.sttExecutor;
+        if (exec == null || exec.isShutdown()) {
+            return;
+        }
         long now = System.currentTimeMillis();
         ModConfig cfg = ModConfig.get();
         int silenceMs = cfg.voiceSilenceMs;
@@ -175,27 +238,21 @@ public class SantaVoicechatPlugin implements VoicechatPlugin {
         for (Map.Entry<UUID, VoiceBuffer> entry : buffers.entrySet()) {
             UUID uuid = entry.getKey();
             VoiceBuffer buf = entry.getValue();
-            if (buf.totalSamples == 0) {
-                continue;
-            }
             if (!InterrogationManager.isInInterrogation(uuid)) {
-                buffers.remove(uuid);
-                continue;
-            }
-            boolean silenceElapsed = (now - buf.lastVoiceMs) >= silenceMs;
-            boolean maxReached = (now - buf.startedMs) >= maxMs;
-            if (!silenceElapsed && !maxReached) {
+                buffers.remove(uuid, buf);
                 continue;
             }
 
-            short[] pcm16k = buf.drain();
+            short[] pcm16k = buf.drainIfReady(now, silenceMs, maxMs);
+            if (pcm16k == null) {
+                continue;
+            }
             ServerPlayerEntity player = buf.lastPlayer;
-            buffers.remove(uuid);
             if (player == null || pcm16k.length < AudioWavEncoder.TARGET_SAMPLE_RATE / 3) {
                 continue;
             }
 
-            sttExecutor.submit(() -> {
+            exec.submit(() -> {
                 try {
                     MinecraftServer server = player.getServer();
                     if (server != null) {

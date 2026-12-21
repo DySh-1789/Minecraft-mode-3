@@ -38,5 +38,24 @@ public final class ClientHudState {
         resultExpireMs = System.currentTimeMillis() + 4500L;
     }
 
+    public static void resetAll() {
+        shiftActive = false;
+        suspicion = 0.0f;
+        noiseLevel = 0.0f;
+        giftsDelivered = 0;
+        giftsTotal = 0;
+        score = 0;
+        caught = false;
+        voiceConnected = false;
+        interrogationOpen = false;
+        residentName = "";
+        question = "";
+        statusLine = "";
+        speaking = false;
+        resultVerdict = "";
+        resultReply = "";
+        resultExpireMs = 0L;
+    }
+
     private ClientHudState() {}
 }

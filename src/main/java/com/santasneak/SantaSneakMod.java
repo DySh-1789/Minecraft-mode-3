@@ -63,7 +63,11 @@ public class SantaSneakMod implements ModInitializer {
 
         // Track looting chests inside houses for interrogation honesty check + creaky chest noise
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (!world.isClient && world instanceof ServerWorld serverWorld && player instanceof ServerPlayerEntity serverPlayer) {
+            if (hand == net.minecraft.util.Hand.MAIN_HAND
+                    && !player.shouldCancelInteraction()
+                    && !world.isClient
+                    && world instanceof ServerWorld serverWorld
+                    && player instanceof ServerPlayerEntity serverPlayer) {
                 var state = world.getBlockState(hitResult.getBlockPos());
                 if (state.isOf(Blocks.CHEST) || state.isOf(Blocks.TRAPPED_CHEST) || state.isOf(Blocks.BARREL)) {
                     ShiftManager.getShift(serverPlayer.getUuid()).ifPresent(shift -> {

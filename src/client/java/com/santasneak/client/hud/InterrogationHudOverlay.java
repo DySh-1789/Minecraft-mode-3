@@ -55,10 +55,16 @@ public final class InterrogationHudOverlay {
             int col = ratio > 0.4f ? 0xFFFFD166 : 0xFFE63946;
             ctx.fill(x + 10, barY, x + 10 + (int) (barW * ratio), barY + 5, col);
 
+            boolean ru = mc.getLanguageManager().getLanguage().toLowerCase().startsWith("ru");
+
             // Evidence badges
-            String suitBadge = ClientHudState.santaPieces >= 2 ? "§a✔ Костюм" : "§c✖ Костюм";
-            String giftBadge = (ClientHudState.holdingGift || ClientHudState.giftPlaced) ? "§a✔ Подарок" : "§c✖ Подарок";
-            String speakBadge = ClientHudState.speaking ? "   §b§l🎙 ГОВОРИТЕ..." : "";
+            String suitBadge = ClientHudState.santaPieces >= 2
+                    ? (ru ? "§a✔ Костюм" : "§a✔ Suit")
+                    : (ru ? "§c✖ Костюм" : "§c✖ Suit");
+            String giftBadge = (ClientHudState.holdingGift || ClientHudState.giftPlaced)
+                    ? (ru ? "§a✔ Подарок" : "§a✔ Gift")
+                    : (ru ? "§c✖ Подарок" : "§c✖ Gift");
+            String speakBadge = ClientHudState.speaking ? (ru ? "   §b§l🎙 ГОВОРИТЕ..." : "   §b§l🎙 SPEAKING...") : "";
             ctx.drawTextWithShadow(tr, suitBadge + "  " + giftBadge + speakBadge, x + 10, barY + 10, 0xFFFFFF);
 
             // Hint / live voice status
@@ -69,6 +75,7 @@ public final class InterrogationHudOverlay {
 
         // Brief verdict toast after interrogation ends
         if (System.currentTimeMillis() < ClientHudState.resultExpireMs && !ClientHudState.resultVerdict.isEmpty()) {
+            boolean ru = mc.getLanguageManager().getLanguage().toLowerCase().startsWith("ru");
             boolean believed = "BELIEVED".equalsIgnoreCase(ClientHudState.resultVerdict);
             int cardW = Math.min(310, sw - 24);
             int x = (sw - cardW) / 2;
@@ -79,7 +86,9 @@ public final class InterrogationHudOverlay {
             int cardH = 26 + lines.size() * 10;
             ctx.fill(x - 1, y - 1, x + cardW + 1, y + cardH + 1, border);
             ctx.fill(x, y, x + cardW, y + cardH, bg);
-            String hdr = (believed ? "§a§l✔ ПОВЕРИЛ " : "§c§l✖ НЕ ПОВЕРИЛ ")
+            String hdr = (believed
+                    ? (ru ? "§a§l✔ ПОВЕРИЛ " : "§a§l✔ BELIEVED ")
+                    : (ru ? "§c§l✖ НЕ ПОВЕРИЛ " : "§c§l✖ REJECTED "))
                     + "§7(" + ClientHudState.resultScore + "%)";
             ctx.drawTextWithShadow(tr, hdr, x + 10, y + 6, 0xFFFFFF);
             int ly = y + 19;

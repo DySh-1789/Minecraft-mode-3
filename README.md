@@ -25,7 +25,7 @@
 ## Установка
 
 1. Установите **Minecraft 1.20.4**, **Fabric Loader** (`>=0.15.11`) и **Fabric API**.
-2. Положите файл `santasneak-1.0.0.jar` из раздела **Releases** в папку `.minecraft/mods/`.
+2. Положите файл `santasneak-1.0.1.jar` из ветки `release-jar` или раздела **Releases** в папку `.minecraft/mods/`.
 3. *(Опционально)* Установите **Simple Voice Chat** для голосовых оправданий.
 
 ## Настройка Gemini API / Grok API
@@ -48,10 +48,11 @@
 - `/santa start` — начать смену Санты (выдаёт костюм, мешок, список и колокольчик)
 - `/santa stop` — завершить смену и показать итоги / ранг (`S`/`A`/`B`/`C`)
 - `/santa status` — показать список домов и активный движок оценки
-- `/santa spawn_house` — построить новогодний дом с дымоходом
-- `/santa ai <local|gemini|grok|auto>` — переключить оценщик оправданий
-- `/santa debug_catch` — мгновенно запустить допрос у ближайшего жителя
-- `/santa reload` — перезагрузить конфиг
+- `/santa kit` — выдать стартовый комплект Санты
+- `/santa spawn_house` *(OP)* — построить новогодний дом с дымоходом
+- `/santa ai <local|gemini|grok|auto>` *(OP)* — переключить оценщик оправданий
+- `/santa debug_catch` *(OP)* — мгновенно запустить допрос у ближайшего жителя
+- `/santa reload` *(OP)* — перезагрузить конфиг
 
 ## Сборка из исходников
 
@@ -59,4 +60,4 @@
 ./gradlew test build
 ```
 
-Готовый файл мода появится в `build/libs/santasneak-1.0.0.jar`.
+Готовый файл мода появится в `build/libs/santasneak-1.0.1.jar`.

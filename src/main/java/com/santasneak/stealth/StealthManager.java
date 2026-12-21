@@ -13,13 +13,16 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.LightType;
 import net.minecraft.world.RaycastContext;
 
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,6 +32,7 @@ public final class StealthManager {
     private static final Map<PairKey, Float> SUSPICION = new ConcurrentHashMap<>();
     private static final Map<PairKey, Long> IGNORE_UNTIL_TICK = new ConcurrentHashMap<>();
     private static final Map<UUID, Float> PLAYER_MAX_SUSPICION = new ConcurrentHashMap<>();
+    private static final Set<UUID> HUD_ACTIVE_PLAYERS = ConcurrentHashMap.newKeySet();
 
     private static int tickCounter = 0;
 
@@ -36,10 +40,10 @@ public final class StealthManager {
         tickCounter++;
         NoiseManager.tickDecay();
 
-        // Emit subtle footstep noise while moving/sprinting during active shifts
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             ServerWorld world = player.getServerWorld();
             long now = world.getTime();
+            UUID pid = player.getUuid();
 
             if (!player.isCreative() && !player.isSpectator() && ShiftManager.hasActiveShift(player)) {
                 if (player.isSprinting() && player.isOnGround() && tickCounter % 8 == 0) {
@@ -51,19 +55,23 @@ public final class StealthManager {
             }
 
             if (tickCounter % 4 == 0) {
-                float maxSusp = PLAYER_MAX_SUSPICION.getOrDefault(player.getUuid(), 0.0f);
-                var shiftOpt = ShiftManager.getShift(player.getUuid());
+                float maxSusp = PLAYER_MAX_SUSPICION.getOrDefault(pid, 0.0f);
+                var shiftOpt = ShiftManager.getShift(pid);
                 boolean shiftActive = shiftOpt.isPresent();
                 int delivered = shiftOpt.map(s -> s.getDeliveredCount()).orElse(0);
                 int total = shiftOpt.map(s -> s.getTotalTargets()).orElse(0);
                 int score = shiftOpt.map(s -> s.getScore()).orElse(0);
-                boolean caught = InterrogationManager.isInInterrogation(player.getUuid());
-                boolean voiceOk = VoicechatBridge.isPlayerConnected(player.getUuid());
+                boolean caught = InterrogationManager.isInInterrogation(pid);
+                boolean voiceOk = VoicechatBridge.isPlayerConnected(pid);
 
                 if (shiftActive || caught || maxSusp > 0.01f) {
+                    HUD_ACTIVE_PLAYERS.add(pid);
                     ModPackets.sendStealthHud(player, shiftActive, maxSusp,
-                            NoiseManager.getHudNoise(player.getUuid()),
+                            NoiseManager.getHudNoise(pid),
                             delivered, total, score, caught, voiceOk);
+                } else if (HUD_ACTIVE_PLAYERS.remove(pid)) {
+                    // Explicit clear packet so client hides HUD and stops snowfall cleanly
+                    ModPackets.sendStealthHud(player, false, 0.0f, 0.0f, 0, 0, 0, false, voiceOk);
                 }
             }
         }
@@ -82,6 +90,18 @@ public final class StealthManager {
             }
             recomputeMaxSuspicion();
         }
+
+        // Prune expired ignore cooldown entries periodically to avoid unbounded map growth
+        if (tickCounter % 200 == 0) {
+            long overworldTime = server.getOverworld().getTime();
+            IGNORE_UNTIL_TICK.entrySet().removeIf(e -> e.getValue() <= overworldTime);
+        }
+    }
+
+    private static int computeEffectiveLight(ServerWorld world, BlockPos pos) {
+        int blockLight = world.getLightLevel(LightType.BLOCK, pos);
+        int skyLight = Math.max(0, world.getLightLevel(LightType.SKY, pos) - world.getAmbientDarkness());
+        return Math.max(blockLight, skyLight);
     }
 
     private static void updateSightDetection(ServerWorld world, ServerPlayerEntity player, long now) {
@@ -92,10 +112,13 @@ public final class StealthManager {
         Box box = player.getBoundingBox().expand(radius, 6.0, radius);
         List<VillagerEntity> villagers = world.getEntitiesByClass(VillagerEntity.class, box, VillagerEntity::isAlive);
 
-        int lightLevel = world.getLightLevel(player.getBlockPos());
+        int lightLevel = computeEffectiveLight(world, player.getBlockPos());
         int armorPieces = ModItems.countSantaArmorPieces(player);
 
         for (VillagerEntity villager : villagers) {
+            if (InterrogationManager.isVillagerInterrogating(villager.getUuid())) {
+                continue;
+            }
             PairKey key = new PairKey(player.getUuid(), villager.getUuid());
             if (IGNORE_UNTIL_TICK.getOrDefault(key, 0L) > now) {
                 continue;
@@ -140,7 +163,8 @@ public final class StealthManager {
     }
 
     public static void addNoiseSuspicion(ServerWorld world, ServerPlayerEntity player, VillagerEntity villager, float impact) {
-        if (InterrogationManager.isInInterrogation(player.getUuid())) {
+        if (InterrogationManager.isInInterrogation(player.getUuid())
+                || InterrogationManager.isVillagerInterrogating(villager.getUuid())) {
             return;
         }
         long now = world.getTime();

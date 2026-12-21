@@ -64,4 +64,21 @@ class LocalExcuseEvaluatorTest {
         assertEquals(ExcuseVerdict.REJECTED, res.verdict());
         assertEquals(0, res.score());
     }
+
+    @Test
+    void doesNotTriggerThiefPenaltyOnInnocentSubstrings() {
+        InterrogationContext ruCtx = new InterrogationContext(
+                "Steve", "Хозяин", "Кто ты?", 4, true, false, false,
+                List.of(), false, true, ExcuseSource.CHAT);
+        ExcuseResult ruRes = evaluator.evaluate(
+                "Извините, я Санта, зашёл во двор с подарком, говорю тихо!", ruCtx);
+        assertEquals(ExcuseVerdict.BELIEVED, ruRes.verdict());
+
+        InterrogationContext enCtx = new InterrogationContext(
+                "Steve", "Homeowner", "Who?", 4, true, false, false,
+                List.of(), false, false, ExcuseSource.CHAT);
+        ExcuseResult enRes = evaluator.evaluate(
+                "Sorry, no problem! I am Santa Claus with a Christmas gift!", enCtx);
+        assertEquals(ExcuseVerdict.BELIEVED, enRes.verdict());
+    }
 }

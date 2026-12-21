@@ -16,11 +16,20 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 
 public class ChimneyBlock extends Block {
-    private static final VoxelShape SHAPE = Block.createCuboidShape(1, 0, 1, 15, 16, 15);
+    private static final VoxelShape OUTLINE_SHAPE = Block.createCuboidShape(0, 0, 0, 16, 16, 16);
+    // Hollow 4-wall border collision so players stay inside the shaft when descending from the roof
+    // and can't accidentally drift sideways through brick walls.
+    private static final VoxelShape COLLISION_SHAPE = VoxelShapes.union(
+            Block.createCuboidShape(0, 0, 0, 16, 16, 1.5),
+            Block.createCuboidShape(0, 0, 14.5, 16, 16, 16),
+            Block.createCuboidShape(0, 0, 1.5, 1.5, 16, 14.5),
+            Block.createCuboidShape(14.5, 0, 1.5, 16, 16, 14.5)
+    );
 
     public ChimneyBlock(Settings settings) {
         super(settings);
@@ -28,13 +37,12 @@ public class ChimneyBlock extends Block {
 
     @Override
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        return SHAPE;
+        return OUTLINE_SHAPE;
     }
 
     @Override
     public VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-        // Hollow interior so Santa can slide smoothly inside chimney columns!
-        return Block.createCuboidShape(0, 0, 0, 0, 0, 0);
+        return COLLISION_SHAPE;
     }
 
     @Override
@@ -47,20 +55,29 @@ public class ChimneyBlock extends Block {
                 // Silent slide down the chimney
                 player.setVelocity(vel.x * 0.4, -climbSpeed, vel.z * 0.4);
                 player.fallDistance = 0.0f;
-            } else {
-                // Climb gently back up to the roof
+                if (!world.isClient) {
+                    player.velocityModified = true;
+                }
+            } else if (vel.y > -0.05) {
+                // Climb gently back up when jumping / moving inside the chimney
                 player.setVelocity(vel.x * 0.5, climbSpeed, vel.z * 0.5);
                 player.fallDistance = 0.0f;
+                if (!world.isClient) {
+                    player.velocityModified = true;
+                }
             }
         }
     }
 
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
+        if (!player.isSneaking() && ModItems.countSantaArmorPieces(player) < 2) {
+            return ActionResult.PASS;
+        }
         if (world.isClient) {
             return ActionResult.SUCCESS;
         }
-        // Quick teleport through the chimney stack (top <-> bottom) on right-click while wearing Santa armor or sneaking
+
         boolean goingDown = player.getY() >= pos.getY() + 0.5 && world.getBlockState(pos.down()).isOf(this);
         BlockPos cursor = pos;
         int steps = 0;
@@ -99,7 +116,10 @@ public class ChimneyBlock extends Block {
                 base
         };
         for (BlockPos c : candidates) {
-            if (world.getBlockState(c).isAir() && world.getBlockState(c.up()).isAir()) {
+            boolean spaceFree = world.getBlockState(c).getCollisionShape(world, c).isEmpty()
+                    && world.getBlockState(c.up()).getCollisionShape(world, c.up()).isEmpty();
+            boolean hasFloor = !world.getBlockState(c.down()).getCollisionShape(world, c.down()).isEmpty();
+            if (spaceFree && hasFloor) {
                 return c;
             }
         }

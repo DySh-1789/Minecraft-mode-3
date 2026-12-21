@@ -50,9 +50,17 @@ public final class TextNormalizer {
         return (double) intersection.size() / (double) union.size();
     }
 
+    private static final java.util.Map<String, java.util.regex.Pattern> STEM_PATTERNS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     public static boolean containsAnyStem(String normalized, String... stems) {
+        if (normalized == null || normalized.isEmpty()) {
+            return false;
+        }
         for (String stem : stems) {
-            if (normalized.contains(stem)) {
+            java.util.regex.Pattern pattern = STEM_PATTERNS.computeIfAbsent(stem, s ->
+                    java.util.regex.Pattern.compile("(?<![\\p{L}])" + java.util.regex.Pattern.quote(s)));
+            if (pattern.matcher(normalized).find()) {
                 return true;
             }
         }

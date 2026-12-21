@@ -116,5 +116,9 @@ public class SantaSneakClient implements ClientModInitializer {
                         (rand.nextDouble() - 0.5) * 0.02, -0.05, (rand.nextDouble() - 0.5) * 0.02);
             }
         });
+
+        // Reset stale HUD/interrogation overlay when leaving a world or switching servers
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
+                (handler, client) -> client.execute(ClientHudState::resetAll));
     }
 }

@@ -2,10 +2,12 @@ package com.santasneak.game;
 
 import com.santasneak.config.ModConfig;
 import com.santasneak.registry.ModSounds;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.passive.IronGolemEntity;
 import net.minecraft.entity.passive.VillagerEntity;
+import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -16,11 +18,17 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Enforces the chosen failure penalty: Iron Golem aggro + ejection outside the house.
+ * Enforces the chosen failure penalty: Iron Golem aggro + safe outdoor ejection outside the house.
  */
 public final class PenaltyManager {
+    private static final long GOLEM_SUMMON_COOLDOWN_TICKS = 20L * 60L; // prevent infinite golem farming
+    private static final Map<UUID, Long> LAST_GOLEM_SUMMON_TICK = new ConcurrentHashMap<>();
+
     public static void applyGolemPenaltyAndEject(ServerWorld world, ServerPlayerEntity player, VillagerEntity accuser) {
         ModConfig cfg = ModConfig.get();
         boolean ru = cfg.isRussian();
@@ -38,7 +46,7 @@ public final class PenaltyManager {
             }
         });
 
-        // 2. Eject player outside the house away from the accuser
+        // 2. Eject player safely outside the house (treats snow layers & carpets as walkable air!)
         Vec3d away = player.getPos().subtract(accuser.getPos());
         if (away.horizontalLengthSquared() < 0.01) {
             away = new Vec3d(0, 0, -1);
@@ -46,17 +54,22 @@ public final class PenaltyManager {
         Vec3d dir = new Vec3d(away.x, 0, away.z).normalize();
         BlockPos ejectTarget = findSafeOutdoorSpot(world, player.getBlockPos(), dir, 6);
         player.requestTeleport(ejectTarget.getX() + 0.5, ejectTarget.getY() + 0.1, ejectTarget.getZ() + 0.5);
-        player.setVelocity(dir.x * cfg.ejectPushStrength, 0.42, dir.z * cfg.ejectPushStrength);
-        player.velocityModified = true;
 
-        // 3. Aggro nearest Iron Golem (or summon a yard Guardian Golem if none nearby)
+        Vec3d push = new Vec3d(dir.x * cfg.ejectPushStrength, 0.42, dir.z * cfg.ejectPushStrength);
+        player.setVelocity(push);
+        player.velocityModified = true;
+        player.networkHandler.sendPacket(new EntityVelocityUpdateS2CPacket(player));
+
+        // 3. Aggro nearest Iron Golem (or summon a yard Guardian Golem with anti-farm cooldown)
         Box searchBox = new Box(accuser.getBlockPos()).expand(cfg.golemSearchRadius);
         List<IronGolemEntity> golems = world.getEntitiesByClass(IronGolemEntity.class, searchBox, IronGolemEntity::isAlive);
         IronGolemEntity golem = golems.stream()
                 .min(Comparator.comparingDouble(g -> g.squaredDistanceTo(player)))
                 .orElse(null);
 
-        if (golem == null && cfg.summonGolemIfMissing) {
+        long now = world.getTime();
+        long lastSummon = LAST_GOLEM_SUMMON_TICK.getOrDefault(accuser.getUuid(), -GOLEM_SUMMON_COOLDOWN_TICKS);
+        if (golem == null && cfg.summonGolemIfMissing && (now - lastSummon) >= GOLEM_SUMMON_COOLDOWN_TICKS) {
             BlockPos spawnPos = findSafeOutdoorSpot(world, ejectTarget, dir.multiply(-1.0), 3);
             golem = EntityType.IRON_GOLEM.create(world);
             if (golem != null) {
@@ -64,6 +77,7 @@ public final class PenaltyManager {
                 golem.setCustomName(Text.literal(ru ? "Охранник двора" : "Yard Guard Golem"));
                 golem.setCustomNameVisible(false);
                 world.spawnEntity(golem);
+                LAST_GOLEM_SUMMON_TICK.put(accuser.getUuid(), now);
             }
         }
 
@@ -83,14 +97,21 @@ public final class PenaltyManager {
         for (int dist = startDist; dist <= startDist + 6; dist++) {
             int x = origin.getX() + (int) Math.round(dir.x * dist);
             int z = origin.getZ() + (int) Math.round(dir.z * dist);
-            int startY = Math.min(world.getTopY() - 2, origin.getY() + 3);
-            for (int y = startY; y >= origin.getY() - 3; y--) {
+            int startY = Math.min(world.getTopY() - 2, origin.getY() + 4);
+            for (int y = startY; y >= origin.getY() - 4; y--) {
                 BlockPos candidate = new BlockPos(x, y, z);
-                if (world.getBlockState(candidate).isAir()
-                        && world.getBlockState(candidate.up()).isAir()
-                        && !world.getBlockState(candidate.down()).isAir()
-                        && !world.getBlockState(candidate.down()).isOf(Blocks.WATER)
-                        && !world.getBlockState(candidate.down()).isOf(Blocks.LAVA)) {
+                BlockState body = world.getBlockState(candidate);
+                BlockState head = world.getBlockState(candidate.up());
+                BlockState floor = world.getBlockState(candidate.down());
+
+                boolean bodyPassable = body.getCollisionShape(world, candidate).isEmpty()
+                        && !body.isOf(Blocks.WATER) && !body.isOf(Blocks.LAVA);
+                boolean headPassable = head.getCollisionShape(world, candidate.up()).isEmpty()
+                        && !head.isOf(Blocks.LAVA);
+                boolean solidFloor = !floor.getCollisionShape(world, candidate.down()).isEmpty()
+                        && !floor.isOf(Blocks.WATER) && !floor.isOf(Blocks.LAVA);
+
+                if (bodyPassable && headPassable && solidFloor) {
                     return candidate;
                 }
             }
